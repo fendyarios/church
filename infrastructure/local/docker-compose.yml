@@ -1,0 +1,114 @@
+version: "3.8"
+
+services:
+  localapi:
+    build:
+      context: ../../backend/.
+      target: api
+    container_name: dms-api
+    ports:
+      - "5000:80"
+      - "5001:443"
+    environment:
+      ASPNETCORE_URLS: "https://+:443;http://+:80"
+      ASPNETCORE_Kestrel__Certificates__Default__Password: "Str0ngP@ssw0rd!"
+      ASPNETCORE_Kestrel__Certificates__Default__Path: "/https/aspnetapp.pfx"
+      ASPNETCORE_ENVIRONMENT: "Local"
+      GdPicture__License: ${GdPicture__License}
+      WorkExpert__GatewayKey: ${WorkExpert__GatewayKey}
+      RecognitionScript__AuthKey: ${RecognitionScript__AuthKey}
+    volumes:
+      - C:\dms\certs:/https:ro
+    depends_on:
+      - localdb
+      - localstack
+      - opensearch
+
+  localfrontend:
+    build:
+      context: ../../frontend
+      dockerfile: Dockerfile
+    container_name: dms-ui
+    volumes:
+      - C:\dms\certs:/certificates:ro
+    ports:
+      - "3000:3000"
+    depends_on:
+      - localapi
+
+  localdb:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: myuser
+      POSTGRES_PASSWORD: mypassword
+      POSTGRES_DB: dms
+    volumes:
+      - localdb_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+
+  localstack:
+    image: localstack/localstack:latest
+    container_name: localstack
+    restart: always
+    ports:
+      - "4566:4566"
+      - "4571:4571"
+    volumes:
+      - localstack_data:/var/lib/localstack
+
+  opensearch:
+    image: opensearchproject/opensearch:2.11.1
+    container_name: dms-opensearch
+    restart: always
+    environment:
+      - discovery.type=single-node
+      - bootstrap.memory_lock=true
+      - "OPENSEARCH_JAVA_OPTS=-Xms512m -Xmx512m"
+      - "DISABLE_INSTALL_DEMO_CONFIG=true"
+      - "DISABLE_SECURITY_PLUGIN=true"
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+      nofile:
+        soft: 65536
+        hard: 65536
+    ports:
+      - "9200:9200"
+      - "9600:9600"
+    volumes:
+      - opensearch_data:/usr/share/opensearch/data
+
+  opensearch-dashboards:
+    image: opensearchproject/opensearch-dashboards:2.11.1
+    container_name: dms-opensearch-dashboards
+    restart: always
+    environment:
+      - 'OPENSEARCH_HOSTS=["http://opensearch:9200"]'
+      - "DISABLE_SECURITY_DASHBOARDS_PLUGIN=true"
+    ports:
+      - "5601:5601"
+    depends_on:
+      - opensearch
+
+  localworker:
+    build:
+      context: ../../backend/.
+      target: worker
+    environment:
+      DOTNET_ENVIRONMENT: "Local"
+      GdPicture__License: ${GdPicture__License}
+      WorkExpert__GatewayKey: ${WorkExpert__GatewayKey}
+    deploy:
+      replicas: 3 # run 3 instances of the worker for parallel processing
+    depends_on:
+      - localdb
+      - localapi
+      - opensearch
+      - localstack
+
+volumes:
+  localdb_data:
+  localstack_data:
+  opensearch_data:
