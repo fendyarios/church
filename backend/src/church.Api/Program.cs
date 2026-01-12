@@ -23,29 +23,7 @@ try
             });
     });
 
-    builder.Services.AddOpenApi();
-
     var app = builder.Build();
-
-    if (app.Environment.IsDevelopment())
-    {
-        app.MapOpenApi();
-    }
-
-    app.UseHttpsRedirection();
-
-    var summaries = new[]
-    {
-        "Freezing", "Bracing", "Chilly", "Cool", "Mild", "Warm", "Balmy", "Hot", "Sweltering", "Scorching"
-    };
-
-    app.MapGet("/weatherforecast",
-            () =>
-            {
-                return Enumerable.Range(1, 5).Select(_ => 32 + (int)(Random.Shared.Next(-20, 55) / 0.5556)).ToArray();
-            })
-        .WithName("GetWeatherForecast");
-
     app.Run();
 }
 catch (Exception ex)

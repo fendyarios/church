@@ -1,6 +1,6 @@
-using church.Api.OpenApi;
 using church.Service.Config;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
 using Microsoft.OpenApi;
 
@@ -13,12 +13,15 @@ public class Startup(IConfiguration configuration, IWebHostEnvironment env)
         ConfigureScopedServices(services);
         ConfigureApiBehaviourOptions(services);
         ConfigureSwagger(services);
+        services.AddHealthChecks()
+            .AddCheck("api-liveness", () => HealthCheckResult.Healthy("API is running"));
+        ConfigureDb(services);
     }
 
     private void ConfigureScopedServices(IServiceCollection services)
     {
-        services.Configure<AppSettings>(configuration);
-        services.AddScoped(ctx => ctx.GetRequiredService<IOptionsSnapshot<AppSettings>>().Value);
+        // services.Configure<AppSettings>(configuration);
+        // services.AddScoped(context => context.GetRequiredService<IOptionsSnapshot<AppSettings>>().Value);
         services.AddMemoryCache();
     }
 
@@ -54,14 +57,16 @@ public class Startup(IConfiguration configuration, IWebHostEnvironment env)
         services.AddSwaggerGen(swaggerOption =>
         {
             swaggerOption.SupportNonNullableReferenceTypes();
-            swaggerOption.SwaggerDoc("frontend", new OpenApiInfo { Title = "Dms.Api Frontend" });
-            swaggerOption.SwaggerDoc("sync", new OpenApiInfo { Title = "Dms.Api Synchronization" });
-            swaggerOption.SwaggerDoc("config", new OpenApiInfo { Title = "Dms.Api Configuration" });
-            swaggerOption.SchemaFilter<EnumSchemaFilter>();
+            swaggerOption.SwaggerDoc("frontend", new OpenApiInfo { Title = "Church.Api" });
             swaggerOption.EnableAnnotations();
             swaggerOption.UseInlineDefinitionsForEnums();
             swaggerOption.DescribeAllParametersInCamelCase();
-            swaggerOption.OperationFilter<AddDefaultHeaderOperationFilter>();
         });
+    }
+    
+    private void ConfigureDb(IServiceCollection services)
+    {
+        var dbConnection = DbSettings.ConfigureDbContexts(services, configuration);
+        services.AddHealthChecks().AddNpgSql(dbConnection, name: "postgresql");
     }
 }
